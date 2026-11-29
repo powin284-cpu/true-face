@@ -234,6 +234,8 @@ fun CameraScreen(
         val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
         cameraProviderFuture.addListener({
             val cameraProvider = cameraProviderFuture.get()
+            previewView.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            previewView.scaleType = PreviewView.ScaleType.FILL_CENTER
             val preview = Preview.Builder().build().also {
                 it.setSurfaceProvider(previewView.surfaceProvider)
             }
@@ -252,23 +254,17 @@ fun CameraScreen(
         }, ContextCompat.getMainExecutor(context))
     }
 
-    // Apply zoom
-    LaunchedEffect(zoomLevel) {
-        cameraControl?.setLinearZoom(
-            when {
-                zoomLevel <= 1.0f -> 0f
-                zoomLevel <= 1.3f -> 0.15f
-                else -> 0.25f
-            }
-        )
+    // Apply zoom — map slider range 1.0x–3.0x → linear zoom 0f–1f
+    LaunchedEffect(zoomLevel, cameraControl) {
+        val linearZoom = ((zoomLevel - 1.0f) / (3.0f - 1.0f)).coerceIn(0f, 1f)
+        cameraControl?.setLinearZoom(linearZoom)
     }
 
-    // Computed mirror scale: TrueView = mirror (scaleX = -1), Compare = normal
-    val scaleX = when {
-        isComparing -> 1f
-        isTrueView -> -1f
-        else -> 1f
-    }
+    // Mirror logic (front camera sensor output is already horizontally flipped by Android):
+    // กระจก (isTrueView=false): scaleX = 1f  → keep Android's default mirror = selfie look ✓
+    // หน้าจริง (isTrueView=true):  scaleX = -1f → flip back = face as others see you ✓
+    // เทียบ (isComparing):          scaleX = 1f  → show natural mirror for comparison ✓
+    val scaleX = if (isTrueView && !isComparing) -1f else 1f
 
     Box(
         modifier = Modifier
